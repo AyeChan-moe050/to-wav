@@ -12,10 +12,18 @@ uploaded_file = st.file_uploader(
     type=["mp4", "mp3", "m4a"],
 )
 
-# Optional audio settings (useful for speech-to-text / AI processing)
-mono_16k = st.checkbox("16kHz Mono WAV အဖြစ် ပြောင်းမည် (Speech / AI အတွက် သင့်တော်)", value=False)
+size_mode = st.radio(
+    "WAV Quality / Size ရွေးချယ်ပါ",
+    [
+        "MB အနည်းဆုံး (8kHz Mono, 8-bit - Size အသေးဆုံး / စကားပြော အကြမ်း)",
+        "Speech / AI သင့်တော် (16kHz Mono, 16-bit - Size သင့်တင့် / ကြည်လင်)",
+        "မူလ Quality နီးပါး (Stereo, 16-bit - Size ပိုကြီး)",
+    ],
+)
 
 if uploaded_file is not None:
+    orig_mb = uploaded_file.size / (1024 * 1024)
+    st.caption(f"မူလ ဖိုင်ဆိုဒ်: {orig_mb:.2f} MB")
     st.audio(uploaded_file)
 
     if st.button("WAV သို့ ပြောင်းမည်"):
@@ -29,10 +37,25 @@ if uploaded_file is not None:
             with open(input_path, "wb") as f:
                 f.write(uploaded_file.getbuffer())
 
-            cmd = ["ffmpeg", "-y", "-i", input_path, "-vn", "-acodec", "pcm_s16le"]
-            if mono_16k:
-                cmd.extend(["-ar", "16000", "-ac", "1"])
-            cmd.append(output_path)
+            if size_mode.startswith("MB အနည်းဆုံး"):
+                # Smallest WAV size: 8000 Hz, 1 channel (mono), 8-bit unsigned PCM
+                cmd = [
+                    "ffmpeg", "-y", "-i", input_path,
+                    "-vn", "-acodec", "pcm_u8", "-ar", "8000", "-ac", "1",
+                    output_path,
+                ]
+            elif size_mode.startswith("Speech / AI"):
+                cmd = [
+                    "ffmpeg", "-y", "-i", input_path,
+                    "-vn", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1",
+                    output_path,
+                ]
+            else:
+                cmd = [
+                    "ffmpeg", "-y", "-i", input_path,
+                    "-vn", "-acodec", "pcm_s16le",
+                    output_path,
+                ]
 
             with st.spinner("ပြောင်းလဲနေပါသည်..."):
                 result = subprocess.run(cmd, capture_output=True, text=True)
@@ -44,10 +67,11 @@ if uploaded_file is not None:
                 with open(output_path, "rb") as wav_file:
                     wav_bytes = wav_file.read()
 
-                st.success("ပြောင်းလဲပြီးပါပြီ။")
+                wav_mb = len(wav_bytes) / (1024 * 1024)
+                st.success(f"ပြောင်းလဲပြီးပါပြီ။ ထွက်လာသော WAV ဆိုဒ်: {wav_mb:.2f} MB")
                 st.audio(wav_bytes, format="audio/wav")
                 st.download_button(
-                    label="WAV ဖိုင် Download ဆွဲရန်",
+                    label=f"WAV Download ({wav_mb:.2f} MB)",
                     data=wav_bytes,
                     file_name=f"{base_name}.wav",
                     mime="audio/wav",
